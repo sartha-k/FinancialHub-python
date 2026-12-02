@@ -10,7 +10,7 @@ code easier to maintain and test.
 from sqlalchemy.orm import Session
 from models import SavingsPlanTable
 from math import ceil
-from schemas import SavingsPlan
+from schemas import SavingsPlan, SavingsPlanCreate
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError,SQLAlchemyError
 import logging
@@ -160,16 +160,26 @@ def patch_savings_plan(savingsPlanId, plan, db):
      # 2. Extract provided fields from Pydantic
     update_data = plan.model_dump(
         exclude_unset = True,
-        exclude_none = True
+        exclude_none = True,
+        exclude={"savingsPlanId"}
     )
     logger.debug(
         "Applying savings-plan partial update id=%s fields=%s",
         savingsPlanId,
         sorted(update_data),
     )
-      # 3. Modify ORM object
-    for key,value in update_data.items():
-        setattr(row,key,value)
+    current_data = {
+        field:getattr(row,field)
+        for field in SavingsPlanCreate.model_fields
+    }
+
+    updated_data = {**current_data,**update_data}
+    validated_date = SavingsPlanCreate.model_validate(updated_data)
+
+    #modify orm object
+    for field, value in validated_date.model_dump().items():
+        setattr(row,field,value)
+
     # 4. Save changes
     db.commit()
      # 5. Reload updated values

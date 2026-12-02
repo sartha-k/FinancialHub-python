@@ -26,6 +26,13 @@ def get_all_savingsPlan(
     db:Session):
 
     offset = (page-1)*size
+    logger.debug(
+        "Querying savings plans page=%s size=%s offset=%s keyword_provided=%s",
+        page,
+        size,
+        offset,
+        bool(keyword),
+    )
 
     query = db.query(SavingsPlanTable)
 
@@ -37,6 +44,11 @@ def get_all_savingsPlan(
     plans = (
         query.order_by(SavingsPlanTable.savingsPlanId).offset(offset).limit(size).all()
     )
+    logger.debug(
+        "Savings-plan query completed returned=%s total=%s",
+        len(plans),
+        total_records,
+    )
     return {
         "content":plans,
         "page":page,
@@ -47,8 +59,7 @@ def get_all_savingsPlan(
 
 # Creates a new savings plan record in the database and returns the created row
 def create_savings_Plan(db:Session,Plan:SavingsPlan):
-    # Record that the operation has started
-    logger.info("Creating savings Plan: %s", Plan.name)
+    logger.debug("Starting savings-plan creation")
     # Step 1: Convert validated Pydantic data
     # into a SQLAlchemy ORM object.
     row = SavingsPlanTable(**Plan.model_dump(exclude={"SavingsPlanId"}))
@@ -92,7 +103,7 @@ def create_savings_Plan(db:Session,Plan:SavingsPlan):
     except SQLAlchemyError:
         # Undo any uncommitted database changes
         db.rollback()
-        logger.error("Unexpected error occurred while creating savings plan")   
+        logger.exception("Unexpected database error while creating savings plan")
         # Hide internal database details from the client
         raise HTTPException(
             status_code=500,
@@ -103,14 +114,21 @@ def create_savings_Plan(db:Session,Plan:SavingsPlan):
 # Fetches a single savings plan by its ID, returns None if not found
 def get_savingsPlan_by_id(savingsPlanId:int,db:Session):
     row = db.query(SavingsPlanTable).filter(SavingsPlanTable.savingsPlanId==savingsPlanId).first()
+    logger.debug(
+        "Savings-plan lookup completed id=%s found=%s",
+        savingsPlanId,
+        row is not None,
+    )
 
     return row
 
 
 # Fully replaces all fields of an existing savings plan; raises 404 if not found
 def update_savings_plan(plan:SavingsPlan,savingsPlanId:int,db:Session):
+    logger.debug("Starting savings-plan update id=%s", savingsPlanId)
     row = db.query(SavingsPlanTable).filter(SavingsPlanTable.savingsPlanId==savingsPlanId).first()
     if not row:
+        logger.warning("Savings plan not found for update id=%s", savingsPlanId)
         raise HTTPException(status_code=404,detail="Savings Plan not found")
 
     data = plan.model_dump(exclude={"savingsPlanId"})
@@ -123,22 +141,31 @@ def update_savings_plan(plan:SavingsPlan,savingsPlanId:int,db:Session):
 
     except IntegrityError:
         db.rollback()   
+        logger.exception("Savings-plan update failed due to integrity constraint id=%s", savingsPlanId)
         raise HTTPException(   
             status_code=409,
             detail="Savings Plan conflicts with an existing record"
         )       
+    logger.debug("Savings plan updated successfully id=%s", savingsPlanId)
     return row
 
 # Partially updates only the provided fields of a savings plan; returns None if not found
 def patch_savings_plan(savingsPlanId, plan, db):
       # 1. Fetch ORM object
+    logger.debug("Starting savings-plan partial update id=%s", savingsPlanId)
     row = db.query(SavingsPlanTable).filter(SavingsPlanTable.savingsPlanId==savingsPlanId).first()
     if row is None:
+        logger.warning("Savings plan not found for partial update id=%s", savingsPlanId)
         return None
      # 2. Extract provided fields from Pydantic
     update_data = plan.model_dump(
         exclude_unset = True,
         exclude_none = True
+    )
+    logger.debug(
+        "Applying savings-plan partial update id=%s fields=%s",
+        savingsPlanId,
+        sorted(update_data),
     )
       # 3. Modify ORM object
     for key,value in update_data.items():
@@ -148,6 +175,7 @@ def patch_savings_plan(savingsPlanId, plan, db):
      # 5. Reload updated values
     db.refresh(row)
 
+    logger.debug("Savings plan patched successfully id=%s", savingsPlanId)
     return row
 
 
@@ -161,4 +189,5 @@ def delete_savings_plan(savingsPlanId:int,db:Session):
         return False
     db.delete(row)
     db.commit()
+    logger.debug("Savings plan deleted successfully id=%s", savingsPlanId)
     return True

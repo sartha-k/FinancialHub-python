@@ -42,8 +42,14 @@ def get_all_savingsPlan(
     keyword:str|None = Query(default=None),
     db:Session=Depends(get_db),current_user: UserTable = Depends(get_current_user)):
 
-    logger.info("Fetching savings plans page=%s size=%s keyword=%s", page, size, keyword)
+    logger.debug(
+        "Savings-plan list request page=%s size=%s keyword_provided=%s",
+        page,
+        size,
+        bool(keyword),
+    )
     result= savings_plan_service.get_all_savingsPlan(page,size,keyword,db)
+    logger.debug("Savings-plan list request completed page=%s", page)
     return {
         "success":True,
         "message":"Savings plans fetched successfully",
@@ -53,6 +59,7 @@ def get_all_savingsPlan(
 # GET /api/savingsPlan/{id} — returns a single savings plan or 404 if not found
 @router.get("/{savingsPlanId}",response_model=ApiResponse[SavingsPlanResponse])
 def get_savingsPlan_by_id(savingsPlanId:int,db:Session=Depends(get_db),current_user:UserTable=Depends(get_current_user)):
+    logger.debug("Savings-plan lookup requested id=%s", savingsPlanId)
     row = savings_plan_service.get_savingsPlan_by_id(savingsPlanId,db)
     if not row:
         logger.warning("Savings plan not found id=%s", savingsPlanId)
@@ -67,13 +74,13 @@ def get_savingsPlan_by_id(savingsPlanId:int,db:Session=Depends(get_db),current_u
 @router.post("",status_code=201)
 def add_savings_plan(plan:SavingsPlanCreate,db:Session=Depends(get_db),current_user:UserTable=Depends(require_roles(["ADMIN","MANAGER"]))):
 
-    logger.info("Creating savings plan name=%s", plan.name)
+    logger.info("Creating savings plan")
     return savings_plan_service.create_savings_Plan(db,plan)
 
 # PUT /api/savingsPlan/{id} — fully replaces an existing savings plan
 @router.put("/{savingsPlanId}")
 def update_savings_plan(plan:SavingsPlan,savingsPlanId:int,db:Session=Depends(get_db)):
-    logger.info("Updating savings plan id=%s", savingsPlanId)
+    logger.debug("Savings-plan update requested id=%s", savingsPlanId)
     result = savings_plan_service.update_savings_plan(plan,savingsPlanId,db)
     logger.info("Savings plan updated id=%s", savingsPlanId)
     return result
@@ -85,6 +92,11 @@ def patch_savings_plan(
     plan: SavingsPlanUpdate,
     db: Session = Depends(get_db),current_user:UserTable=Depends(require_roles(["ADMIN","MANAGER"]))
 ):
+    logger.debug(
+        "Savings-plan partial update requested id=%s fields=%s",
+        savingsPlanId,
+        sorted(plan.model_dump(exclude_unset=True, exclude_none=True)),
+    )
     row = savings_plan_service.patch_savings_plan(
         savingsPlanId,plan,db
     )
@@ -97,6 +109,7 @@ def patch_savings_plan(
 # DELETE /api/savingsPlan/{id} — deletes a savings plan or raises 404 if not found
 @router.delete("/{savingsPlanId}")
 def delete_savings_plan(savingsPlanId:int,db:Session=Depends(get_db),current_user:UserTable=Depends(require_roles(["ADMIN"]))):
+    logger.debug("Savings-plan deletion requested id=%s", savingsPlanId)
     deleted = savings_plan_service.delete_savings_plan(savingsPlanId,db)
     if not deleted:
         logger.warning("Savings plan not found for deletion id=%s", savingsPlanId)
